@@ -1,58 +1,52 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Game List | Fongcha</title>
-    <link rel="stylesheet" href="styles.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="theme-color" content="#121212">
+<title>Game List | Fongcha</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
 </head>
 <body>
-    <!-- Header -->
-    <header class="header">
-        <div class="container">
-            <nav class="nav">
-                <a href="#" class="logo">Fongcha<span>Games</span></a>
-                <div class="nav-links">
-                    <a href="#" id="tabOffline" class="active">Offline Multiplayer Games</a>
-                    <a href="#" id="tabOnline">Online Portable Games</a>
-                </div>
-                <div class="search-container">
-                <input type="text" id="searchInput" placeholder="Search Game...">
-            </div>
-            </nav>
-        </div>
-    </header>
+<header class="header">
+  <div class="container nav">
+    <a href="#" class="logo">Fongcha<span>Games</span></a>
+    <div class="tabs" role="tablist">
+      <button class="tab active" id="tabOffline" role="tab">Offline Multiplayer</button>
+      <button class="tab" id="tabOnline" role="tab">Online Portable</button>
+    </div>
+  </div>
+</header>
 
+<main class="container main">
+  <h1 class="title">Catalog of Games <span id="totalGamesCount" class="count"></span></h1>
 
-            <section class="game-section">
-    <!-- Main Content -->
-    <main class="main">
-        <div class="container">
+  <div class="toolbar">
+    <label class="search">
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input type="search" id="searchInput" placeholder="Search game…" autocomplete="off" aria-label="Search game">
+      <kbd>/</kbd>
+    </label>
+    <div class="chips" id="chips">
+      <button class="chip active" data-type="all">All</button>
+      <button class="chip" data-type="coop"><i class="dot coop"></i>Co-op</button>
+      <button class="chip" data-type="pvp"><i class="dot pvp"></i>PvP</button>
+    </div>
+  </div>
 
-           <!-- Section: All Games -->
-<section class="game-section">
-    <h2 class="section-title">Catalog of Games <span id="totalGamesCount" class="total-count"></span></h2>
-    
-    <!-- BAGONG CODE: Pagination Controls para sa Itaas -->
-    <div class="pagination-container" id="paginationControlsTop" style="margin-top: 10px; margin-bottom: 24px;"></div>
-    
-    <div class="game-grid" id="allGamesGrid"></div>
-    
-    <!-- Original Pagination Controls sa Ibaba -->
-    <div class="pagination-container" id="paginationControls"></div>
-</section>
+  <nav class="pager" data-pager aria-label="Pages"></nav>
+  <div class="grid" id="allGamesGrid" aria-live="polite"></div>
+  <nav class="pager" data-pager aria-label="Pages"></nav>
 
-            <p class="update-notice">The catalog of games is regularly updated. Expect new releases very soon…</p>
-        </div>
-    </main>
+  <p class="notice">The catalog is updated regularly. New releases coming soon.</p>
+</main>
 
-    <!-- Footer -->
-    <footer class="footer">
-        <div class="container">
-            <p>&copy; 2026 GameList. All rights reserved.</p>
-        </div>
-    </footer>
+<footer class="footer"><div class="container">&copy; 2026 Fongcha Games. All rights reserved.</div></footer>
 
-    <script src="script.js"></script>
+<dialog id="gameDialog" class="dialog"></dialog>
+<script src="script.js"></script>
 </body>
 </html>

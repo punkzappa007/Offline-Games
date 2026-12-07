@@ -1,223 +1,168 @@
-// Ilagay dito ang CSV link mula sa "Publish to web" ng Google Sheets mo
-const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSJ_lcgCnFcVd8hiNtxdRBkAkT501hb59-tPFkYMEvJkCb6yMZp2Fc8noZYxMEZVGZwY0OWtItWJuZc/pub?output=csv';
-// Ilagay dito yung dalawang magkaibang link
+// Google Sheets "Publish to web" CSV links
 const OFFLINE_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSJ_lcgCnFcVd8hiNtxdRBkAkT501hb59-tPFkYMEvJkCb6yMZp2Fc8noZYxMEZVGZwY0OWtItWJuZc/pub?gid=0&single=true&output=csv';
-const ONLINE_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSJ_lcgCnFcVd8hiNtxdRBkAkT501hb59-tPFkYMEvJkCb6yMZp2Fc8noZYxMEZVGZwY0OWtItWJuZc/pub?gid=1711893319&single=true&output=csv';
+const ONLINE_CSV_URL  = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSJ_lcgCnFcVd8hiNtxdRBkAkT501hb59-tPFkYMEvJkCb6yMZp2Fc8noZYxMEZVGZwY0OWtItWJuZc/pub?gid=1711893319&single=true&output=csv';
+const GAMES_PER_PAGE = 24;
 
-// Baguhin ang fetchGameData para tumanggap ng URL parameter
-async function fetchGameData(sheetUrl) {
-    try {
-        const response = await fetch(sheetUrl);
-        const data = await response.text();
-        return parseCSV(data);
-    } catch (error) {
-        console.error('Error fetching game data:', error);
-        return [];
-    }
+const $ = (id) => document.getElementById(id);
+const grid = $('allGamesGrid'), dialog = $('gameDialog'), search = $('searchInput');
+const state = { url: OFFLINE_CSV_URL, all: [], list: [], q: '', type: 'all', page: 1 };
+
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+/* ---------- CSV (handles "quoted, fields" from Google Sheets) ---------- */
+function parseRows(t) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < t.length; i++) {
+    const c = t[i];
+    if (q) { if (c === '"') { if (t[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && t[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f || row.length) { row.push(f); rows.push(row); }
+  return rows;
 }
 
-
-function parseCSV(csvText) {
-    const lines = csvText.split('\n');
-    const result = [];
-    
-    for (let i = 1; i < lines.length; i++) {
-        const line = lines[i].trim();
-        if (!line) continue;
-
-        // Idinagdag natin ang 'customImg' sa dulo
-        const [title, price, genre, appId, players, type, setup, size, customImg] = line.split(',');
-
-        // Steam Image URL
-        const steamUrl = appId ? `https://cdn.akamai.steamstatic.com/steam/apps/${appId.trim()}/header.jpg` : '';
-        
-        // LOGIC: Kung may custom image, yun ang gamitin. Kung wala, check ang Steam AppID. Kung wala pa rin, fallback.
-        const imageUrl = (customImg && customImg.trim() !== '') ? customImg.trim() : steamUrl;
-
-        result.push({
-            name: title,
-            price: price,
-            genres: genre,
-            image: imageUrl,
-            // Pinalitan ko yung fallback image ng mas dark na placeholder para bumagay sa theme mo
-            fallbackImage: "https://placehold.co/400x160/1a1a1a/4a9eff?text=No+Image", 
-            players: players,
-            type: type,
-            setup: setup,
-            size: size
-        });
-    }
-    return result;
+function parseCSV(text) {
+  return parseRows(text).slice(1).filter((r) => r[0] && r[0].trim()).map((r) => {
+    const [name, price, genres, appId, players, type, setup, size, customImg] = r.map((v) => (v || '').trim());
+    const steam = appId ? `https://cdn.akamai.steamstatic.com/steam/apps/${appId}/header.jpg` : '';
+    return {
+      name, price, genres, players, type, setup, size,
+      image: customImg || steam,
+      kind: type.toLowerCase().includes('co-op') ? 'coop' : 'pvp',
+    };
+  });
 }
 
-function createGameCard(game) {
-    const imageHtml = game.image 
-        ? `<div class="game-image">
-             <img src="${game.image}" 
-                  alt="${game.name}" 
-                  loading="lazy"
-                  onerror="this.src='${game.fallbackImage}'; this.onerror=function(){this.style.display='none'; this.parentElement.classList.add('no-image');}">
-             <div class="game-icon-fallback">🎮</div>
-           </div>`
-        : `<div class="game-icon">🎮</div>`;
-    
-    const typeBadgeClass = game.type?.toLowerCase().includes('co-op') ? 'badge-coop' : 'badge-pvp';
-    const setupBadgeClass = game.setup?.toLowerCase().includes('only') ? 'badge-diskless-only' : 'badge-diskless-trad';
-    
-    // Check kung may nakalagay na size sa sheet para hindi lumabas kung blangko
-    const sizeTagHtml = game.size ? `<span class="tag badge-size">💾 ${game.size}</span>` : '';
-    
-    return `
-        <div class="game-card">
-            ${imageHtml}
-            <div class="game-info">
-                <h3>${game.name}</h3>
-                <div class="game-meta">${game.genres || 'Action, Adventure'}</div>
-                <div class="game-tags">
-                    <span class="tag">${game.players || '1 Player'}</span>
-                    <span class="tag ${typeBadgeClass}">${game.type || 'Offline'}</span>
-                    <span class="tag ${setupBadgeClass}">${game.setup || 'Diskless & Trad'}</span>
-                    ${sizeTagHtml}
-                </div>
-                <div class="price-tag">${game.price || 'Free'}</div>
-            </div>
-        </div>
-    `;
+/* ---------- Data: show cached copy instantly, refresh in background ---------- */
+async function load(url) {
+  const key = 'fg:' + url;
+  let cached = null;
+  try { cached = localStorage.getItem(key); } catch (_) {}
+  if (cached) { setGames(parseCSV(cached)); } else { skeleton(); }
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    const text = await res.text();
+    if (url !== state.url) return;              // user already switched tab
+    if (text !== cached) { setGames(parseCSV(text)); try { localStorage.setItem(key, text); } catch (_) {} }
+  } catch (err) {
+    if (!state.all.length) grid.innerHTML = '<p class="empty"><b>Couldn\'t load the catalog.</b>Check your connection or the Google Sheet link, then refresh.</p>';
+    console.error('Error fetching game data:', err);
+  }
 }
 
-// --- PAGINATION & STATE VARIABLES ---
-let masterGamesList = [];
-let filteredGamesList = [];
-let currentPage = 1;
-const GAMES_PER_PAGE = 24; // Dito mo papalitan kung ilang laro kada page
+function setGames(games) { state.all = games; apply(); }
 
-// --- MAIN FUNCTIONS ---
-async function populateGames(sheetUrl) {
-    const allGamesGrid = document.getElementById('allGamesGrid');
-    allGamesGrid.innerHTML = '<p style="color: var(--accent);">Loading games database...</p>';
-    
-    // Reset page kapag nag-switch tab (Offline/Online)
-    currentPage = 1; 
-
-    const games = await fetchGameData(sheetUrl);
-    
-    if (games.length === 0) {
-        allGamesGrid.innerHTML = '<p style="color: red;">Error loading games. Check your Google Sheet link.</p>';
-        document.getElementById('paginationControls').innerHTML = ''; 
-        return;
-    }
-    
-    // I-save ang data sa global variables para ma-cut by page
-    masterGamesList = games;
-    filteredGamesList = games; 
-    
-    renderPage();
+function apply() {
+  const q = state.q;
+  state.list = state.all.filter((g) => (state.type === 'all' || g.kind === state.type) && (!q || g.name.toLowerCase().includes(q)));
+  const pages = Math.max(1, Math.ceil(state.list.length / GAMES_PER_PAGE));
+  state.page = Math.min(state.page, pages);
+  render();
 }
 
-function renderPage() {
-    const allGamesGrid = document.getElementById('allGamesGrid');
-    const totalCountSpan = document.getElementById('totalGamesCount'); // Kukunin natin yung span
-    
-    // Logic para makuha lang ang games per page
-    const startIndex = (currentPage - 1) * GAMES_PER_PAGE;
-    const endIndex = startIndex + GAMES_PER_PAGE;
-    const gamesToShow = filteredGamesList.length > 0 ? filteredGamesList.slice(startIndex, endIndex) : [];
-
-    // I-update ang text ng total games (Halimbawa: "(150 games)")
-    if (totalCountSpan) {
-        totalCountSpan.textContent = `(${filteredGamesList.length} games)`;
-    }
-
-    if (gamesToShow.length === 0) {
-        allGamesGrid.innerHTML = '<p style="color: var(--text-secondary);">Walang nahanap na laro.</p>';
-    } else {
-        allGamesGrid.innerHTML = gamesToShow.map(game => createGameCard(game)).join('');
-    }
-
-    renderPaginationControls();
+/* ---------- Render ---------- */
+function skeleton() {
+  grid.innerHTML = Array(12).fill('<div class="card sk"><div class="thumb"></div><div class="info"><i></i><i></i></div></div>').join('');
+  $('totalGamesCount').textContent = '';
 }
 
-function renderPaginationControls() {
-    const paginationContainer = document.getElementById('paginationControls');
-    const paginationContainerTop = document.getElementById('paginationControlsTop'); // Kinuha natin ang top container
-    const totalPages = Math.ceil(filteredGamesList.length / GAMES_PER_PAGE);
-
-    if (totalPages <= 1) {
-        if (paginationContainer) paginationContainer.innerHTML = ''; 
-        if (paginationContainerTop) paginationContainerTop.innerHTML = '';
-        return;
-    }
-
-    let html = '';
-
-    // Back Button
-    html += `<button class="page-btn ${currentPage === 1 ? 'disabled' : ''}" onclick="changePage(${currentPage - 1})">Back</button>`;
-
-    // Page Numbers (1, 2, 3...)
-    for (let i = 1; i <= totalPages; i++) {
-        html += `<button class="page-btn ${currentPage === i ? 'active' : ''}" onclick="changePage(${i})">${i}</button>`;
-    }
-
-    // Next Button
-    html += `<button class="page-btn ${currentPage === totalPages ? 'disabled' : ''}" onclick="changePage(${currentPage + 1})">Next</button>`;
-
-    // I-apply ang nabuong HTML sa parehong lalagyan
-    if (paginationContainer) paginationContainer.innerHTML = html;
-    if (paginationContainerTop) paginationContainerTop.innerHTML = html;
+function card(g, i) {
+  const img = g.image
+    ? `<img src="${esc(g.image)}" alt="" width="460" height="215" loading="lazy" decoding="async">`
+    : '';
+  return `<article class="card" tabindex="0" role="button" data-i="${i}" aria-label="${esc(g.name)}">
+    <div class="thumb${g.image ? '' : ' no-image'}">${img}<span class="ph">🎮</span>${g.size ? `<span class="size">${esc(g.size)}</span>` : ''}</div>
+    <div class="info">
+      <h3>${esc(g.name)}</h3>
+      <p class="meta">${esc(g.genres || 'Action, Adventure')}</p>
+      <div class="foot">
+        <span class="tag"><i class="dot ${g.kind}"></i>${esc(g.players || '1 Player')}</span>
+        <span class="price">${esc(g.price || 'Free')}</span>
+      </div>
+    </div></article>`;
 }
 
-// Global function para matawag kapag pinindot ang page buttons
-window.changePage = function(newPage) {
-    const totalPages = Math.ceil(filteredGamesList.length / GAMES_PER_PAGE);
-    if (newPage >= 1 && newPage <= totalPages) {
-        currentPage = newPage;
-        renderPage();
-        // Automatic scroll pataas kapag lumipat ng page para makita agad yung first game
-        window.scrollTo({ top: 0, behavior: 'smooth' }); 
-    }
-};
+function render() {
+  const start = (state.page - 1) * GAMES_PER_PAGE;
+  const slice = state.list.slice(start, start + GAMES_PER_PAGE);
+  $('totalGamesCount').textContent = `${state.list.length} games`;
+  grid.innerHTML = slice.length
+    ? slice.map((g, i) => card(g, start + i)).join('')
+    : `<p class="empty"><b>No games found.</b>${state.q ? `Nothing matches "${esc(state.q)}". Try a shorter name.` : 'Try another filter.'}</p>`;
+  grid.classList.remove('swap'); void grid.offsetWidth; grid.classList.add('swap');
+  pager();
+}
 
-// --- INITIALIZATION & EVENT LISTENERS ---
+function pager() {
+  const total = Math.ceil(state.list.length / GAMES_PER_PAGE), cur = state.page;
+  let html = '';
+  if (total > 1) {
+    const nums = [...new Set([1, cur - 1, cur, cur + 1, total])].filter((n) => n >= 1 && n <= total).sort((a, b) => a - b);
+    const btn = (n, label, extra = '') => `<button class="pg ${extra}" data-page="${n}" ${extra.includes('disabled') ? 'disabled' : ''}>${label}</button>`;
+    html = btn(cur - 1, '‹ Back', cur === 1 ? 'disabled' : '');
+    nums.forEach((n, k) => { if (k && n - nums[k - 1] > 1) html += '<span class="gap">…</span>'; html += btn(n, n, n === cur ? 'active' : ''); });
+    html += btn(cur + 1, 'Next ›', cur === total ? 'disabled' : '');
+  }
+  document.querySelectorAll('[data-pager]').forEach((el) => (el.innerHTML = html));
+}
+
+/* ---------- Detail dialog ---------- */
+function openGame(i) {
+  const g = state.list[i]; if (!g) return;
+  const row = (k, v) => v ? `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>` : '';
+  dialog.innerHTML = `
+    <div class="d-img">${g.image ? `<img src="${esc(g.image)}" alt="">` : '<span class="ph">🎮</span>'}</div>
+    <div class="d-body">
+      <button class="x" aria-label="Close" data-close>✕</button>
+      <h2>${esc(g.name)}</h2>
+      <p class="meta">${esc(g.genres)}</p>
+      <dl>${row('Players', g.players)}${row('Mode', g.type)}${row('Setup', g.setup)}${row('Size', g.size)}${row('Price', g.price || 'Free')}</dl>
+    </div>`;
+  dialog.showModal();
+}
+
+/* ---------- Events ---------- */
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+
 document.addEventListener('DOMContentLoaded', () => {
-    // Unang load, Offline agad ang ipapakita
-    populateGames(OFFLINE_CSV_URL);
+  load(state.url);
 
-    // Setup Tab Switching Logic (Offline/Online)
-    const tabOffline = document.getElementById('tabOffline');
-    const tabOnline = document.getElementById('tabOnline');
+  // image fade-in / fallback (load & error don't bubble, so capture)
+  grid.addEventListener('load', (e) => e.target.classList.add('ok'), true);
+  grid.addEventListener('error', (e) => e.target.parentElement.classList.add('no-image'), true);
 
-    if (tabOffline && tabOnline) {
-        tabOffline.addEventListener('click', (e) => {
-            e.preventDefault(); 
-            tabOffline.classList.add('active');
-            tabOnline.classList.remove('active');
-            document.getElementById('searchInput').value = ''; // I-clear ang search pag switch tab
-            populateGames(OFFLINE_CSV_URL); 
-        });
+  grid.addEventListener('click', (e) => { const c = e.target.closest('.card[data-i]'); if (c) openGame(+c.dataset.i); });
+  grid.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('.card[data-i]')) openGame(+e.target.dataset.i); });
 
-        tabOnline.addEventListener('click', (e) => {
-            e.preventDefault();
-            tabOnline.classList.add('active');
-            tabOffline.classList.remove('active');
-            document.getElementById('searchInput').value = ''; // I-clear ang search pag switch tab
-            populateGames(ONLINE_CSV_URL); 
-        });
-    }
+  document.addEventListener('click', (e) => {
+    const p = e.target.closest('[data-page]');
+    if (p && !p.disabled) { state.page = +p.dataset.page; render(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
+  });
 
-    // Search Bar Logic (Bagong logic na hindi bumabangga sa pagination)
-    const searchInput = document.getElementById('searchInput');
-    if (searchInput) {
-        searchInput.addEventListener('keyup', (e) => {
-            const term = e.target.value.toLowerCase();
-            
-            // I-filter ang master list
-            filteredGamesList = masterGamesList.filter(game => 
-                game.name.toLowerCase().includes(term)
-            );
-            
-            // I-reset sa Page 1 tuwing may bago nang tina-type
-            currentPage = 1; 
-            renderPage();
-        });
-    }
+  dialog.addEventListener('click', (e) => { if (e.target === dialog || e.target.closest('[data-close]')) dialog.close(); });
+
+  $('chips').addEventListener('click', (e) => {
+    const c = e.target.closest('.chip'); if (!c) return;
+    document.querySelectorAll('.chip').forEach((x) => x.classList.toggle('active', x === c));
+    state.type = c.dataset.type; state.page = 1; apply();
+  });
+
+  search.addEventListener('input', debounce(() => { state.q = search.value.trim().toLowerCase(); state.page = 1; apply(); }, 150));
+  document.addEventListener('keydown', (e) => {
+    if (e.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) { e.preventDefault(); search.focus(); }
+  });
+
+  [['tabOffline', OFFLINE_CSV_URL], ['tabOnline', ONLINE_CSV_URL]].forEach(([id, url]) => {
+    $(id).addEventListener('click', () => {
+      if (state.url === url) return;
+      document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.id === id));
+      Object.assign(state, { url, all: [], list: [], q: '', page: 1 });
+      search.value = '';
+      load(url);
+    });
+  });
 });
