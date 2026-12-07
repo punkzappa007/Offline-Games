@@ -1,7 +1,7 @@
 // Google Sheets "Publish to web" CSV links
 const OFFLINE_CSV_URL = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSJ_lcgCnFcVd8hiNtxdRBkAkT501hb59-tPFkYMEvJkCb6yMZp2Fc8noZYxMEZVGZwY0OWtItWJuZc/pub?gid=0&single=true&output=csv';
 const ONLINE_CSV_URL  = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSJ_lcgCnFcVd8hiNtxdRBkAkT501hb59-tPFkYMEvJkCb6yMZp2Fc8noZYxMEZVGZwY0OWtItWJuZc/pub?gid=1711893319&single=true&output=csv';
-const GAMES_PER_PAGE = 24;
+const GAMES_PER_PAGE = 35;
 
 const $ = (id) => document.getElementById(id);
 const grid = $('allGamesGrid'), dialog = $('gameDialog'), search = $('searchInput');
